@@ -118,11 +118,10 @@ Both mapping methods accept arrays whose last dimension is 7. Use solver
 coordinates with FK, IK and branch APIs. FK returns the selected tip pose in the
 selected URDF base frame. `make_solver()` raises `ValueError` with the analysis
 reason when parameters are unavailable.
-`analysis.to_dict()` produces the same report as the CLI. Both write entries
-with magnitude at most `1e-15` as `0.0` in the center and axis vectors, DH
-parameters, link lengths, frame transforms and joint zero offsets. The Python
-model arrays, URDF joint limits and error diagnostics retain their original
-precision.
+`analysis.to_dict()` and the CLI write computed values with magnitude at most
+`1e-15` as `0.0`, including geometry and error diagnostics. The Python model
+arrays, direct error values returned by `analysis.compare_fk()`, and URDF
+joint limits are available at full precision.
 
 ### Compare extracted and URDF forward kinematics
 

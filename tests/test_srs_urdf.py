@@ -5,7 +5,7 @@ from xml.etree import ElementTree as ET
 import numpy as np
 import pytest
 
-from srs_kinematics import KUKAiiwaSolver, analyze_urdf, scan_urdf
+from srs_kinematics import KUKAiiwaSolver, SRSAnalysis, analyze_urdf, scan_urdf
 from srs_urdf import main
 
 URDF = Path(__file__).resolve().parents[1] / "urdf" / "iiwa_7.urdf"
@@ -195,26 +195,33 @@ def test_cli_outputs_json_and_reports_error_status(capsys):
     assert "outside base" in captured.err
 
 
-def test_report_snaps_only_near_zero_geometry():
+def test_report_snaps_near_zero_geometry_and_axis_errors():
     analysis = analyze_urdf(URDF)
     params = analysis.parameters
     params.joint_zero[:3] = [-1e-16, 1e-15, 2e-15]
     params.flange_to_tip[0, 3] = -1e-16
     analysis.shoulder_center[0] = -1e-16
     analysis.elbow_axis[0] = -1e-16
+    analysis.shoulder_axis_error = 1e-16
+    analysis.wrist_axis_error = 2e-15
     analysis.joint_axis_position_errors[0] = 1e-16
-    analysis.joint_axis_angle_errors[0] = 1e-16
+    analysis.joint_axis_angle_errors[:2] = [1e-16, 2e-15]
 
     report = analysis.to_dict()
     assert report["parameters"]["joint_zero"][:3] == [0.0, 0.0, 2e-15]
     assert report["parameters"]["flange_to_tip"][0][3] == 0.0
     assert report["shoulder_center"][0] == 0.0
     assert report["elbow_axis"][0] == 0.0
-    assert report["joint_axis_position_errors"][0] == 1e-16
-    assert report["joint_axis_angle_errors"][0] == 1e-16
+    assert report["shoulder_axis_error"] == 0.0
+    assert report["wrist_axis_error"] == 2e-15
+    assert report["joint_axis_position_errors"][0] == 0.0
+    assert report["joint_axis_angle_errors"][:2] == [0.0, 2e-15]
     np.testing.assert_array_equal(params.joint_zero[:3], [-1e-16, 1e-15, 2e-15])
     assert params.flange_to_tip[0, 3] == -1e-16
     assert analysis.shoulder_center[0] == -1e-16
+    assert analysis.shoulder_axis_error == 1e-16
+    assert analysis.joint_axis_position_errors[0] == 1e-16
+    np.testing.assert_array_equal(analysis.joint_axis_angle_errors[:2], [1e-16, 2e-15])
 
 
 def test_combined_axis_offsets_are_checked_against_the_canonical_fit(tmp_path):
@@ -363,6 +370,17 @@ def test_cli_can_sample_tool_pose_errors(capsys):
     assert report["sample_count"] == 32
     assert report["max_position_error"] < 1e-12
     assert report["max_angle_error"] < 1e-12
+
+
+def test_cli_snaps_near_zero_fk_errors(capsys, monkeypatch):
+    def compare_fk(self, joints):
+        return np.full(len(joints), 1e-16), np.full(len(joints), 2e-15)
+
+    monkeypatch.setattr(SRSAnalysis, "compare_fk", compare_fk)
+    assert main([str(URDF), "--check-fk"]) == 0
+    report = json.loads(capsys.readouterr().out)["fk_check"]
+    assert report["max_position_error"] == 0.0
+    assert report["max_angle_error"] == 2e-15
 
 
 def test_extract_quaternion_joint_origins(tmp_path):

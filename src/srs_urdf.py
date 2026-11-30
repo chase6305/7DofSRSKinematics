@@ -17,28 +17,20 @@ from srs_analytical_solver import SRSAnalyticalSolver
 __all__ = ["SRSAnalysis", "SRSParameters", "analyze_urdf", "scan_urdf"]
 
 _REPORT_ZERO_TOLERANCE = 1e-15
-_REPORT_GEOMETRY_FIELDS = {
-    "shoulder_center",
-    "elbow_center",
-    "wrist_center",
-    "elbow_axis",
-    "link_lengths",
-    "dh_params",
-    "base_to_solver",
-    "flange_to_tip",
-    "joint_zero",
-}
+
+
+def _report_value(value):
+    if isinstance(value, np.ndarray):
+        if np.issubdtype(value.dtype, np.floating):
+            value = np.where(np.abs(value) <= _REPORT_ZERO_TOLERANCE, 0.0, value)
+        return value.tolist()
+    if isinstance(value, (float, np.floating)):
+        return 0.0 if abs(value) <= _REPORT_ZERO_TOLERANCE else float(value)
+    return value
 
 
 def _report_dict(fields):
-    report = {}
-    for name, value in fields:
-        if isinstance(value, np.ndarray):
-            if name in _REPORT_GEOMETRY_FIELDS:
-                value = np.where(np.abs(value) <= _REPORT_ZERO_TOLERANCE, 0.0, value)
-            value = value.tolist()
-        report[name] = value
-    return report
+    return {name: _report_value(value) for name, value in fields}
 
 
 @dataclass
@@ -96,7 +88,7 @@ class SRSAnalysis:
         return self.parameters is not None
 
     def to_dict(self) -> dict:
-        """Return an independent JSON report with near-zero geometry snapped to zero."""
+        """Return an independent JSON report with near-zero results snapped to zero."""
         report = asdict(self, dict_factory=_report_dict)
         report["joint_names"] = list(self.joint_names)
         if self.parameters is not None:
@@ -673,8 +665,8 @@ def _cli_report(analysis, check_fk):
         position, angle = analysis.compare_fk(q)
         report["fk_check"] = {
             "sample_count": len(q),
-            "max_position_error": float(position.max()),
-            "max_angle_error": float(angle.max()),
+            "max_position_error": _report_value(position.max()),
+            "max_angle_error": _report_value(angle.max()),
         }
     return report
 
