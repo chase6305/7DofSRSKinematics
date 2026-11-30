@@ -16,6 +16,30 @@ from srs_analytical_solver import SRSAnalyticalSolver
 
 __all__ = ["SRSAnalysis", "SRSParameters", "analyze_urdf", "scan_urdf"]
 
+_REPORT_ZERO_TOLERANCE = 1e-15
+_REPORT_GEOMETRY_FIELDS = {
+    "shoulder_center",
+    "elbow_center",
+    "wrist_center",
+    "elbow_axis",
+    "link_lengths",
+    "dh_params",
+    "base_to_solver",
+    "flange_to_tip",
+    "joint_zero",
+}
+
+
+def _report_dict(fields):
+    report = {}
+    for name, value in fields:
+        if isinstance(value, np.ndarray):
+            if name in _REPORT_GEOMETRY_FIELDS:
+                value = np.where(np.abs(value) <= _REPORT_ZERO_TOLERANCE, 0.0, value)
+            value = value.tolist()
+        report[name] = value
+    return report
+
 
 @dataclass
 class SRSParameters:
@@ -72,14 +96,8 @@ class SRSAnalysis:
         return self.parameters is not None
 
     def to_dict(self) -> dict:
-        """Return a JSON-serializable report with independent data."""
-        report = asdict(
-            self,
-            dict_factory=lambda fields: {
-                name: value.tolist() if isinstance(value, np.ndarray) else value
-                for name, value in fields
-            },
-        )
+        """Return an independent JSON report with near-zero geometry snapped to zero."""
+        report = asdict(self, dict_factory=_report_dict)
         report["joint_names"] = list(self.joint_names)
         if self.parameters is not None:
             report["parameters"]["joint_limits"] = [

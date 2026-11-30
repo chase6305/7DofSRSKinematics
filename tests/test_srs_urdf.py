@@ -195,6 +195,28 @@ def test_cli_outputs_json_and_reports_error_status(capsys):
     assert "outside base" in captured.err
 
 
+def test_report_snaps_only_near_zero_geometry():
+    analysis = analyze_urdf(URDF)
+    params = analysis.parameters
+    params.joint_zero[:3] = [-1e-16, 1e-15, 2e-15]
+    params.flange_to_tip[0, 3] = -1e-16
+    analysis.shoulder_center[0] = -1e-16
+    analysis.elbow_axis[0] = -1e-16
+    analysis.joint_axis_position_errors[0] = 1e-16
+    analysis.joint_axis_angle_errors[0] = 1e-16
+
+    report = analysis.to_dict()
+    assert report["parameters"]["joint_zero"][:3] == [0.0, 0.0, 2e-15]
+    assert report["parameters"]["flange_to_tip"][0][3] == 0.0
+    assert report["shoulder_center"][0] == 0.0
+    assert report["elbow_axis"][0] == 0.0
+    assert report["joint_axis_position_errors"][0] == 1e-16
+    assert report["joint_axis_angle_errors"][0] == 1e-16
+    np.testing.assert_array_equal(params.joint_zero[:3], [-1e-16, 1e-15, 2e-15])
+    assert params.flange_to_tip[0, 3] == -1e-16
+    assert analysis.shoulder_center[0] == -1e-16
+
+
 def test_combined_axis_offsets_are_checked_against_the_canonical_fit(tmp_path):
     robot = ET.parse(URDF).getroot()
     robot.find("joint[@name='joint_2']/origin").set("xyz", "8e-7 -8e-7 0.19")
